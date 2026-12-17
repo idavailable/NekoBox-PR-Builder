@@ -281,7 +281,20 @@ jobs:
 
       - name: Download assets (geoip / geosite)
         working-directory: ${{ env.SRC }}
-        run: ./run init action gradle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # unauthenticated api.github.com is rate-limited on shared runners -> authenticate
+          python3 - <<'PY'
+          p = "buildScript/lib/assets.sh"
+          s = open(p).read()
+          old = 'curl --silent "https://api.github.com/repos/$1/releases/latest"'
+          new = 'curl --silent -H "Authorization: Bearer ${GH_TOKEN}" "https://api.github.com/repos/$1/releases/latest"'
+          if old in s:
+              open(p, "w").write(s.replace(old, new))
+              print("[assets] authenticated api curl enabled")
+          PY
+          ./run init action gradle
 
       - name: Gradle assemble
         working-directory: ${{ env.SRC }}
