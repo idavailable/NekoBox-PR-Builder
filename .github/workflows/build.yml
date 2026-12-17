@@ -63,15 +63,18 @@ jobs:
         working-directory: ${{ env.SRC }}
         run: |
           NDK=$(grep -oE 'ndk/[0-9.]+' buildScript/init/env_ndk.sh | head -1 | cut -d/ -f2)
-          SDK=$(grep -oE 'compileSdk = [0-9]+' buildSrc/src/main/kotlin/Helpers.kt | head -1 | grep -oE '[0-9]+')
+          SDK=$(grep -oE 'release\([0-9]+(\.[0-9]+)?\)|compileSdk = [0-9]+' buildSrc/src/main/kotlin/Helpers.kt | head -1 | grep -oE '[0-9]+(\.[0-9]+)?' | head -1)
           BT=$(grep -oE '"[0-9]+\.[0-9]+\.[0-9]+"' buildSrc/src/main/kotlin/Helpers.kt | head -1 | tr -d '"')
+          PLATFORM="android-$SDK"
+          case "$SDK" in *.*) ;; 37|38|39|40) PLATFORM="android-$SDK.0" ;; esac
           for v in "NDK:$NDK" "SDK:$SDK" "BT:$BT"; do
             [ -n "${v#*:}" ] || { echo "pin detection failed: $v"; exit 1; }
           done
           echo "ndk=$NDK" >> $GITHUB_OUTPUT
           echo "compile_sdk=$SDK" >> $GITHUB_OUTPUT
+          echo "platform=$PLATFORM" >> $GITHUB_OUTPUT
           echo "build_tools=$BT" >> $GITHUB_OUTPUT
-          echo "Resolved from PR: NDK=$NDK compileSdk=$SDK buildTools=$BT"
+          echo "Resolved from PR: NDK=$NDK compileSdk=$SDK platform=$PLATFORM buildTools=$BT"
 
       - name: Set up Go (from libcore/go.mod)
         if: inputs.go_version == ''
@@ -93,7 +96,7 @@ jobs:
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
           sdkmanager --install \
             "platform-tools" \
-            "platforms;android-${{ steps.pins.outputs.compile_sdk }}" \
+            "platforms;${{ steps.pins.outputs.platform }}" \
             "build-tools;${{ steps.pins.outputs.build_tools }}" \
             "ndk;${{ steps.pins.outputs.ndk }}"
 
@@ -193,9 +196,18 @@ jobs:
         id: pins
         working-directory: ${{ env.SRC }}
         run: |
-          echo "ndk=$(grep -oE 'ndk/[0-9.]+' buildScript/init/env_ndk.sh | head -1 | cut -d/ -f2)" >> $GITHUB_OUTPUT
-          echo "compile_sdk=$(grep -oE 'compileSdk = [0-9]+' buildSrc/src/main/kotlin/Helpers.kt | head -1 | grep -oE '[0-9]+')" >> $GITHUB_OUTPUT
-          echo "build_tools=$(grep -oE '"[0-9]+\.[0-9]+\.[0-9]+"' buildSrc/src/main/kotlin/Helpers.kt | head -1 | tr -d '"')" >> $GITHUB_OUTPUT
+          NDK=$(grep -oE 'ndk/[0-9.]+' buildScript/init/env_ndk.sh | head -1 | cut -d/ -f2)
+          SDK=$(grep -oE 'release\([0-9]+(\.[0-9]+)?\)|compileSdk = [0-9]+' buildSrc/src/main/kotlin/Helpers.kt | head -1 | grep -oE '[0-9]+(\.[0-9]+)?' | head -1)
+          BT=$(grep -oE '"[0-9]+\.[0-9]+\.[0-9]+"' buildSrc/src/main/kotlin/Helpers.kt | head -1 | tr -d '"')
+          PLATFORM="android-$SDK"
+          case "$SDK" in *.*) ;; 37|38|39|40) PLATFORM="android-$SDK.0" ;; esac
+          for v in "NDK:$NDK" "SDK:$SDK" "BT:$BT"; do
+            [ -n "${v#*:}" ] || { echo "pin detection failed: $v"; exit 1; }
+          done
+          echo "ndk=$NDK" >> $GITHUB_OUTPUT
+          echo "compile_sdk=$SDK" >> $GITHUB_OUTPUT
+          echo "platform=$PLATFORM" >> $GITHUB_OUTPUT
+          echo "build_tools=$BT" >> $GITHUB_OUTPUT
 
       - name: Pin single ABI
         working-directory: ${{ env.SRC }}
@@ -239,7 +251,7 @@ jobs:
           export PATH="$(ls -d /usr/local/lib/android/sdk/cmdline-tools/*/bin | head -1):$PATH"
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
           sdkmanager --install \
-            "platforms;android-${{ steps.pins.outputs.compile_sdk }}" \
+            "platforms;${{ steps.pins.outputs.platform }}" \
             "build-tools;${{ steps.pins.outputs.build_tools }}"
 
       - name: Restore core
